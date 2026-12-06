@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberlight Expedition — a space exploration game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #04060f; height: 100%; overflow: hidden; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #dfe6ff; }
+  #stage { position: relative; width: 1280px; height: 720px; margin: 0 auto; transform-origin: top center; }
+  #cv { position: absolute; inset: 0; width: 1280px; height: 720px; display: block; }
+
+  /* ---- HUD top bar ---- */
+  #hud { position: absolute; top: 0; left: 0; right: 0; height: 56px; display: flex; align-items: center; gap: 14px;
+    padding: 0 14px; background: rgba(8, 12, 32, 0.92); border-bottom: 1px solid rgba(255, 210, 127, 0.35); z-index: 5; }
+  .hud-brand { font-weight: 800; letter-spacing: 1px; color: #ffd27f; font-size: 14px; white-space: nowrap; }
+  .hud-stat { display: flex; flex-direction: column; line-height: 1.15; min-width: 58px; }
+  .hud-stat .k { font-size: 9.5px; letter-spacing: 1px; color: #8fa0cc; font-weight: 700; }
+  .hud-stat .v { font-size: 15px; font-weight: 800; color: #fff; }
+  .hud-stat.urgent .v { color: #ff8a7f; }
+  .fuel-wrap { min-width: 150px; }
+  .fuel-bar-outer { height: 8px; background: rgba(255,255,255,0.12); border-radius: 4px; overflow: hidden; margin-top: 3px; }
+  #hud-fuel-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #ff9a5c, #ffd27f); border-radius: 4px; transition: width 0.3s; }
+  .hud-upg { display: flex; gap: 6px; }
+  .hud-upg span { font-size: 10.5px; font-weight: 700; color: #9dff8a; background: rgba(157,255,138,0.08); border: 1px solid rgba(157,255,138,0.3); border-radius: 4px; padding: 3px 6px; }
+  .hud-spacer { flex: 1; }
+  .hud-btn { background: rgba(255,210,127,0.12); color: #ffd27f; border: 1px solid rgba(255,210,127,0.5); border-radius: 6px;
+    padding: 7px 10px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .hud-btn:hover { background: rgba(255,210,127,0.25); }
+
+  /* ---- side panel ---- */
+  #panel { position: absolute; top: 66px; right: 12px; width: 308px; max-height: 560px; overflow-y: auto;
+    background: rgba(8, 12, 32, 0.94); border: 1px solid rgba(255, 210, 127, 0.4); border-radius: 10px; padding: 14px; z-index: 5; }
+  .panel-title { font-size: 17px; color: #ffd27f; letter-spacing: 0.5px; margin-bottom: 8px; }
+  .panel-text { font-size: 13.5px; line-height: 1.5; color: #dfe6ff; margin-bottom: 10px; }
+  .panel-flavour { font-style: italic; color: #9aa8d4; font-size: 13px; }
+  .panel-good { color: #9dff8a; font-weight: 700; }
+  .panel-info { color: #7fd4ff; font-weight: 600; }
+  .panel-dim { color: rgba(200,210,240,0.65); }
+  .panel-warn { color: #ff8a7f; font-size: 12.5px; }
+  .panel-label { font-size: 11px; letter-spacing: 1px; color: #8fa0cc; font-weight: 700; margin-bottom: 6px; }
+  .route-row { font-size: 12.5px; color: #c9d4ff; padding: 3px 0 3px 8px; border-left: 2px solid rgba(127,212,255,0.5); margin-bottom: 4px; }
+  .sling-row { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #c9d4ff; margin: 12px 0 10px; cursor: pointer; }
+  .sling-row input { accent-color: #ffd27f; width: 16px; height: 16px; cursor: pointer; }
+
+  /* ---- buttons ---- */
+  .btn { display: block; width: 100%; margin: 8px 0; padding: 11px 12px; font-size: 13.5px; font-weight: 800; letter-spacing: 0.4px;
+    color: #dfe6ff; background: rgba(127, 140, 220, 0.14); border: 1px solid rgba(160, 175, 255, 0.45); border-radius: 8px; cursor: pointer; text-align: center; }
+  .btn:hover:not(:disabled) { background: rgba(127, 140, 220, 0.3); }
+  .btn.primary { background: linear-gradient(180deg, #e8b34a, #c98f1e); color: #160f00; border-color: #ffd27f; }
+  .btn.primary:hover:not(:disabled) { filter: brightness(1.12); }
+  .btn.ghost { background: transparent; border-color: rgba(160,175,255,0.35); }
+  .btn.big { padding: 14px 18px; font-size: 15px; width: auto; display: inline-block; margin: 0 6px; }
+  .btn.disabled, .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn.refused { background: rgba(120, 130, 170, 0.18); color: rgba(220, 228, 255, 0.55); border-color: rgba(160,175,255,0.25); }
+
+  /* ---- log ---- */
+  #log { position: absolute; left: 12px; bottom: 12px; width: 560px; max-height: 132px; overflow: hidden;
+    background: rgba(8, 12, 32, 0.88); border: 1px solid rgba(160, 175, 255, 0.3); border-radius: 8px; padding: 9px 12px; z-index: 5; }
+  #log div { font-size: 12.5px; line-height: 1.45; color: #c9d4ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #log div:last-child { color: #fff; font-weight: 600; }
+  #restart-hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); color: #ff8a7f; font-size: 13px; font-weight: 700; z-index: 6; text-shadow: 0 1px 4px #000; }
+
+  /* ---- modals ---- */
+  .modal-backdrop { position: absolute; inset: 0; background: rgba(3, 5, 15, 0.72); display: flex; align-items: center; justify-content: center; z-index: 20; }
+  .modal { width: 760px; max-width: 92%; max-height: 640px; overflow-y: auto; background: #0b1030; border: 1px solid rgba(255,210,127,0.55);
+    border-radius: 12px; padding: 22px 26px; box-shadow: 0 18px 60px rgba(0,0,0,0.6); }
+  .modal h2 { color: #ffd27f; font-size: 21px; letter-spacing: 1px; margin-bottom: 6px; }
+  .modal-sub { font-size: 13.5px; color: #c9d4ff; line-height: 1.5; margin-bottom: 14px; }
+  .modal-art { font-size: 34px; text-align: center; margin-bottom: 4px; }
+  .decode-modal { text-align: center; }
+  .glyph-row { display: flex; gap: 10px; justify-content: center; margin: 16px 0 10px; }
+  .glyph { width: 96px; height: 92px; border-radius: 10px; border: 2px solid rgba(160,175,255,0.4); background: rgba(20,26,60,0.9);
+    color: #fff; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+  .glyph:hover { border-color: var(--gc); }
+  .glyph-sym { font-size: 30px; color: var(--gc); }
+  .glyph-name { font-size: 10.5px; color: #9aa8d4; font-weight: 700; }
+  .glyph.flash { background: var(--gc); border-color: #fff; transform: scale(1.06); }
+  .glyph.flash .glyph-sym, .glyph.flash .glyph-name { color: #0a0e24; }
+  .glyph.hint { border-color: var(--gc); box-shadow: 0 0 0 2px var(--gc) inset; }
+  .decode-status { font-size: 15px; font-weight: 700; color: #7fd4ff; min-height: 22px; }
+  .decode-progress { font-size: 22px; letter-spacing: 6px; min-height: 30px; color: #ffd27f; }
+  .decode-hint { font-size: 12px; color: #9aa8d4; margin-top: 8px; }
+  .board-rule { font-size: 13px; color: #ffd27f; background: rgba(255,210,127,0.08); border: 1px solid rgba(255,210,127,0.3); border-radius: 8px; padding: 9px 12px; margin-bottom: 14px; }
+  .board-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .relic-card { position: relative; display: flex; flex-direction: column; gap: 5px; align-items: flex-start; text-align: left;
+    background: rgba(20,26,60,0.9); border: 2px solid rgba(160,175,255,0.35); border-radius: 10px; padding: 12px; cursor: pointer; color: #dfe6ff; min-height: 118px; }
+  .relic-card:hover { border-color: #ffd27f; }
+  .relic-card.picked { border-color: #ffd27f; box-shadow: 0 0 0 2px rgba(255,210,127,0.5); }
+  .relic-card.locked { opacity: 0.65; }
+  .relic-motif { font-size: 13px; font-weight: 800; color: var(--mc, #9aa8d4); }
+  .relic-motif.dim { color: #8fa0cc; }
+  .relic-name { font-size: 14px; font-weight: 800; color: #fff; }
+  .relic-from { font-size: 11.5px; color: #9aa8d4; }
+  .linked-tag { position: absolute; right: 10px; bottom: 10px; font-size: 11px; font-weight: 800; color: #0a0e24; background: #9dff8a; border-radius: 4px; padding: 2px 6px; }
+  .board-message { font-size: 13.5px; color: #7fd4ff; min-height: 20px; margin-bottom: 10px; }
+  .beat { background: rgba(255,210,127,0.07); border-left: 3px solid #ffd27f; border-radius: 4px; padding: 9px 12px; margin-bottom: 8px; }
+  .beat strong { display: block; font-size: 12.5px; color: #ffd27f; letter-spacing: 0.5px; margin-bottom: 3px; }
+  .beat span { font-size: 13px; line-height: 1.5; color: #e8ecff; }
+  .event-options { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+  .event-btn { text-align: left; }
+  .event-btn strong { display: block; font-size: 14.5px; }
+  .event-btn span { font-size: 12.5px; color: #9aa8d4; font-weight: 600; }
+  .upg-row { display: flex; gap: 12px; align-items: center; background: rgba(20,26,60,0.9); border: 1px solid rgba(160,175,255,0.3); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .upg-icon { font-size: 26px; color: #9dff8a; width: 40px; text-align: center; }
+  .upg-body { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+  .upg-body strong { font-size: 14.5px; color: #fff; }
+  .upg-body span { font-size: 12.5px; color: #c9d4ff; line-height: 1.4; }
+  .upg-body .upg-effect { color: #7fd4ff; font-weight: 700; }
+  .upg-row .btn { width: 150px; margin: 0; flex-shrink: 0; }
+  .help-row { display: flex; gap: 12px; margin-bottom: 10px; }
+  .help-row strong { width: 110px; flex-shrink: 0; font-size: 12px; color: #ffd27f; letter-spacing: 0.5px; padding-top: 2px; }
+  .help-row span { font-size: 13px; line-height: 1.5; color: #dfe6ff; }
+  .codex-section h3 { font-size: 13px; letter-spacing: 1px; color: #7fd4ff; margin: 14px 0 8px; }
+  .codex-empty { font-size: 13px; color: #9aa8d4; font-style: italic; }
+
+  /* ---- title / end overlays ---- */
+  .title-screen, .end-screen { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 30%, rgba(40,30,90,0.55), rgba(3,5,15,0.88) 75%); }
+  .title-inner, .end-inner { width: 780px; max-width: 92%; max-height: 700px; overflow-y: auto; text-align: center; padding: 20px; }
+  .title-kicker { font-size: 12px; letter-spacing: 3px; color: #7fd4ff; font-weight: 800; margin-bottom: 12px; }
+  .title-inner h1 { font-size: 54px; line-height: 1.02; letter-spacing: 2px; color: #fff; text-shadow: 0 0 34px rgba(255,210,127,0.45); margin-bottom: 14px; }
+  /* the win screen must show journey + beats + score + button in one 720px frame */
+  .end-inner h1 { font-size: 40px; line-height: 1.05; letter-spacing: 2px; color: #fff; text-shadow: 0 0 34px rgba(255,210,127,0.45); margin-bottom: 10px; }
+  .end-inner .end-story { font-size: 14.5px; margin-bottom: 14px; }
+  .end-inner .journey { padding: 13px 16px; margin-bottom: 12px; }
+  .end-inner .journey-route { font-size: 13.5px; margin-bottom: 10px; }
+  .end-inner .journey-stats div { padding: 7px; }
+  .end-inner .journey-stats strong { font-size: 19px; }
+  .end-inner .beat { padding: 7px 10px; margin-bottom: 6px; }
+  .end-inner .beat span { font-size: 12.5px; }
+  .end-inner .end-beats { margin-bottom: 12px; }
+  .end-inner .journey-stats { grid-template-columns: repeat(6, 1fr); }
+  .end-inner .journey-stats span { font-size: 10px; }
+  .end-inner { padding-top: 8px; }
+  .end-inner .end-score strong { font-size: 20px; }
+  .title-tag { font-size: 17px; color: #ffd27f; font-weight: 700; margin-bottom: 10px; }
+  .title-brief { font-size: 14.5px; line-height: 1.6; color: #c9d4ff; max-width: 620px; margin: 0 auto 22px; }
+  .title-btns { margin-bottom: 18px; }
+  .title-foot { font-size: 12.5px; color: #8fa0cc; }
+  .end-story { font-size: 15.5px; line-height: 1.6; color: #e8ecff; max-width: 640px; margin: 0 auto 20px; }
+  .journey { background: rgba(8,12,32,0.85); border: 1px solid rgba(255,210,127,0.4); border-radius: 12px; padding: 18px; margin-bottom: 16px; text-align: left; }
+  .journey h3, .end-beats h3 { font-size: 12px; letter-spacing: 2px; color: #ffd27f; margin-bottom: 10px; }
+  .journey-route { font-size: 14px; line-height: 1.7; color: #dfe6ff; margin-bottom: 14px; }
+  .journey-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .journey-stats div { background: rgba(20,26,60,0.8); border-radius: 8px; padding: 10px; text-align: center; }
+  .journey-stats strong { display: block; font-size: 22px; color: #fff; }
+  .journey-stats span { font-size: 11px; color: #9aa8d4; }
+  .end-beats { text-align: left; margin-bottom: 16px; }
+  .end-score { font-size: 16px; color: #c9d4ff; margin-bottom: 18px; }
+  .end-score strong { color: #ffd27f; font-size: 22px; }
+  .end-inner.lose h1 { text-shadow: 0 0 34px rgba(255,138,127,0.5); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv" width="1280" height="720"></canvas>
+  <div id="hud">
+    <span class="hud-brand">EMBERLIGHT EXPEDITION</span>
+    <div class="hud-stat fuel-wrap" id="hud-fuel-wrap">
+      <span class="k">FUEL</span>
+      <span class="v" id="hud-fuel-num">70 / 70</span>
+      <div class="fuel-bar-outer"><div id="hud-fuel-bar"></div></div>
+    </div>
+    <div class="hud-stat" id="hud-days-wrap"><span class="k">DAYS</span><span class="v" id="hud-days">14</span></div>
+    <div class="hud-stat"><span class="k">RELICS</span><span class="v" id="hud-relics">0/6</span></div>
+    <div class="hud-stat"><span class="k">LINKS</span><span class="v" id="hud-links">0/3</span></div>
+    <div class="hud-stat"><span class="k">DATA</span><span class="v" id="hud-data">0</span></div>
+    <div class="hud-upg"><span id="hud-eng">ENG 0/3</span><span id="hud-tnk">TNK 0/2</span><span id="hud-scn">SCN 0/2</span></div>
+    <div class="hud-stat"><span class="k">NOW</span><span class="v" id="hud-now">Helios Gate</span></div>
+    <div class="hud-spacer"></div>
+    <button class="hud-btn" id="btn-view" type="button">MAP (M)</button>
+    <button class="hud-btn" id="btn-board" type="button">BOARD (B)</button>
+    <button class="hud-btn" id="btn-codex" type="button">CODEX (J)</button>
+    <button class="hud-btn" id="btn-help" type="button">HELP (H)</button>
+    <button class="hud-btn" id="btn-sound" type="button">SOUND</button>
+  </div>
+  <div id="panel"></div>
+  <div id="log"></div>
+  <div id="restart-hint"></div>
+  <div id="modal-root"></div>
+  <div id="overlay-root"></div>
+</div>
+<script>
+  // Fit the 1280x720 stage into any window without distorting it.
+  function fitStage() {
+    const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    document.getElementById('stage').style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
