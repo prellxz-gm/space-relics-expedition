@@ -150,6 +150,9 @@ function runArrivalSurvey(dest) {
   const sys = SYSTEMS[dest];
   const gained = surveyOnArrival(state, dest);
   state.scanned[dest] = true;
+  // arriving surveys the system — a full chart (all 9 scanned) reveals the
+  // hidden tenth system, exactly as a remote scan does.
+  maybeRevealObservatory();
   scanAnim = { start: performance.now(), dur: 1100, systemId: dest };
   sfx.scan();
   setTimeout(() => {
